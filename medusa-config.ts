@@ -15,6 +15,22 @@ module.exports = defineConfig({
   },
   modules: [
     {
+      resolve: "@medusajs/medusa/caching",
+      options: {
+        providers: [
+          {
+            resolve: "@medusajs/cache-redis",
+            id: "caching-redis",
+            is_default: true,
+            options: {
+              redisUrl: process.env.REDIS_URL,
+              ttl: 3600, 
+            },
+          },
+        ],
+      },
+    },
+    {
       resolve: './src/modules/converter',
       options: {
         exchangerate_api: process.env.exchangerate_api,

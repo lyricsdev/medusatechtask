@@ -1,6 +1,5 @@
 
-
-# Конвертер валют (currency converter) — Medusa API эндпоинт — README
+# Конвертер валют (currency converter) — Medusa API 
 
 Этот эндпоинт предназначен для конвертации суммы из одной валюты в другую с использованием внешнего API курсов валют (ExchangeRate-API).
 
@@ -20,9 +19,10 @@
 ***
 
 ## Пример запроса
-x-publishable-api-key 
-Создаем тут после запуска бека+фронта медузыки под админским аккаунтом
-http://localhost:9000/app/settings/publishable-api-keys
+
+x-publishable-api-key создаётся в админке по адресу:
+`http://localhost:9000/app/settings/publishable-api-keys`
+
 ```http
 GET http://localhost:9000/store/currency/convert?amount=100&from=USD&to=RUB
 content-type: application/json
@@ -34,7 +34,7 @@ x-publishable-api-key: pk_037c8d5d835addc0c0ac67123b799251159059e3f84f38cc30ef64
 
 ## Обработка и валидация
 
-- Валюты `from` и `to` проверяются на соответствие списку допустимых (USD, RUB, EUR и др.)
+- Валюты `from` и `to` проверяются на соответствие списку допустимых (USD, RUB, EUR и др.).
 - Если валюта недопустима, возвращается ошибка 400 с сообщением и списком разрешённых валют.
 - Запрос передаётся сервису `converter`, который делает внешний запрос за курсами и считает результат.
 
@@ -70,19 +70,46 @@ x-publishable-api-key: pk_037c8d5d835addc0c0ac67123b799251159059e3f84f38cc30ef64
 
 ## Использование в коде Medusa
 
-- Endpoint реализован в `src/api/store/currency/convert/route.ts`
-- Сервис `ConverterModuleService` отвечает за логику: загрузка API ключа из окружения, запрос курсов, расчёт результата и обработка ошибок
-- Есть типы и утилиты для проверки валют (`isValidCurrency` и `CURRENCY`)
-- В `GET` endpoint загружаются параметры из URL и вызывается сервис, результат отправляется в ответ
+- Endpoint реализован в `src/api/store/currency/convert/route.ts`.
+- Сервис `ConverterModuleService` отвечает за основную логику: загрузка API ключа из окружения, запрос курсов, расчёт результата и обработка ошибок.
+- Для проверки валюта используются утилиты `isValidCurrency` и константа `CURRENCY`.
+- В обработчике `GET` загружаются параметры из URL, вызывается сервис, и результат отправляется в ответ.
 
 ***
 
 ## Настройка окружения
 
 В `.env` требуется установить ключ API:
-exchangerate-api.com
+
 ```env
-exchangerate_api=
+exchangerate_api=ВАШ_КЛЮЧ_ОТ_API
 ```
 
 
+***
+
+## Кеширование (Redis)
+
+Для улучшения производительности и уменьшения количества запросов к API конвертации, сервис `ConverterModuleService` поддерживает кеширование результатов с использованием Redis:
+
+- При запросе к внешнему API сначала проверяется наличие результата в Redis по уникальному ключу (сумма и валюты).
+- Если результат есть в кеше и он не просрочен, он возвращается из Redis без нового запроса.
+- Если результата в кеше нет, сервис делает запрос к API, считает конвертацию и сохраняет результат в Redis с временем жизни (TTL), например, 1 час.
+- Для работы кеша Redis следует подключить в Medusa соответствующий Redis Cache Module и настроить переменную окружения `REDIS_URL`.
+
+Использование кеширования позволяет значительно снизить задержки и нагрузку на внешний сервис курсов валют.
+
+***
+
+## Пример использования кеширования в сервисе converter:
+
+```ts
+const cacheKey = `convert:${amount}:${from}:${to}`
+const cached = await cacheService.get(cacheKey)
+if (cached) return JSON.parse(cached)
+
+await cacheService.set(cacheKey, JSON.stringify(response), { ttl: 3600 })
+```
+
+
+***

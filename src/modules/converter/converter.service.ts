@@ -1,11 +1,18 @@
 import { MedusaService } from "@medusajs/framework/utils"
 import { Currency, ExchangeRateApiResponse } from "./types"
-import { IConverter, IConverterResponse } from "./dto/converter.dto";
+import { IConverter, IConverterResponse } from "./dto/converter.dto"
 
 class ConverterModuleService extends MedusaService({}){
   private apiKey : undefined | string = undefined;
+  private cacheService: any
 
-  async setupApikey() : Promise<boolean> {
+  constructor({}, container) {
+    super({}, container)
+    this.setupApikey()
+    this.cacheService = container.resolve("cache")
+  }
+
+  setupApikey() : boolean {
     if (this.apiKey) return true;
     const exchangerate_api = process.env.exchangerate_api;
     this.apiKey = exchangerate_api;
@@ -15,8 +22,16 @@ class ConverterModuleService extends MedusaService({}){
     return true
   }
 
-  async fetching(data: IConverter,) : Promise<IConverterResponse> {
+  async fetching(data: IConverter) : Promise<IConverterResponse> {
+    const cacheKey = `convert:${data.amount}:${data.from}:${data.to}`
+
     try {
+      const cached = await this.cacheService.get(cacheKey)
+      
+      if (cached) {
+        return JSON.parse(cached) as IConverterResponse
+      }
+
       const url = `https://v6.exchangerate-api.com/v6/${this.apiKey}/latest/${data.from}`
       const res = await fetch(url);
       if (!res.ok) {
@@ -39,7 +54,7 @@ class ConverterModuleService extends MedusaService({}){
       const amount = data.amount * rating;
       const amountResult = Number.parseFloat(amount.toFixed(2));
 
-      return {
+      const response = {
         success: true,
         data: {
           to: data.to,
@@ -47,6 +62,10 @@ class ConverterModuleService extends MedusaService({}){
           result: amountResult
         }
       }
+
+      await this.cacheService.set(cacheKey, JSON.stringify(response), { ttl: 3600 })
+
+      return response
 
     } catch (error) {
       return {
@@ -58,7 +77,7 @@ class ConverterModuleService extends MedusaService({}){
 
   async request(data : IConverter) : Promise<IConverterResponse> {
     try {
-      const setupped = await this.setupApikey()
+      const setupped = this.setupApikey()
       if(!setupped) {
         return {
           success: false,
